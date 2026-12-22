@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Render the project page's share image and icons with headless Chrome and macOS sips:
 #   docs/og.jpg              1200×630, the home valley's final wide shot in ?og mode (all trails, strays in gold; no text,
-#                            no clouds), shared by
-#                            the home and Runs pages; JPEG so chat apps that skip large preview images (WhatsApp) still show it
+#                            no clouds). The pages' share tags point at docs/social-card.jpg instead (1280×640, the same
+#                            valley with the title on it), which this script does not render
 #   docs/favicon-32.png      the sheep mark (docs/favicon.svg), transparent
 #   docs/apple-touch-icon.png 180×180, the sheep mark on the meadow green
 # docs/favicon.svg is hand-written; each page also carries it inline. Rerun after changing the opening shot or the icon,
