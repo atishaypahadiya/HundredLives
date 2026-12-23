@@ -21,7 +21,9 @@
 #
 # Reads the runs dirs below that exist (main tree, part A's and part B's worktrees, experiment 03's); a run id
 # found in two is taken from the first. real-names.txt (gitignored, one real name per line), if
-# present, is the deny list: any of those names anywhere refuses the whole export.
+# present, is the deny list: any of those names anywhere refuses the whole export. --deploy needs it.
+# --deploy also refuses if a life that is online now is missing from the build (a runs dir that isn't on this
+# machine is skipped without a word, so its lives would vanish). To take lives down on purpose: ALLOW_FEWER=1.
 # To publish a new experiment: add its group to viewer/publish.yaml (and its runs dir here).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,6 +41,9 @@ done
 if [ "$deploy" = 1 ] && ! git diff --quiet HEAD -- docs; then
   echo "docs/ has uncommitted changes; commit them on master first" >&2; exit 1
 fi
+if [ "$deploy" = 1 ] && ! grep -q '[^[:space:]]' real-names.txt 2>/dev/null; then
+  echo "--deploy needs real-names.txt (one real name per line): without it nothing checks the runs for real names" >&2; exit 1
+fi
 
 args=()
 for d in "${RUNS_DIRS[@]}"; do [ -d "$d" ] && args+=(--runs-dir "$d"); done
@@ -51,6 +56,21 @@ echo "docs/runs: $(du -sh docs/runs | cut -f1) on disk, $(find docs/runs -type f
 BR=${PAGES_BRANCH:-gh-pages}
 REPO=$(git remote get-url origin | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##')
 gh auth status >/dev/null 2>&1 || { echo "--deploy needs gh logged in (gh auth login)" >&2; exit 1; }
+
+# Every life that is online now must be in this build, unless ALLOW_FEWER=1.
+if [ -n "$(git ls-remote origin "refs/heads/$BR")" ]; then
+  git fetch -q origin "+refs/heads/$BR:refs/remotes/origin/$BR"
+  missing=$(git show "refs/remotes/origin/$BR:runs/runs.json" | python3 -c '
+import json, sys
+ids = lambda f: {r["run_id"] for r in json.load(f)["runs"]}
+print("\n".join(sorted(ids(sys.stdin) - ids(open("docs/runs/runs.json")))))')
+  if [ -n "$missing" ] && [ "${ALLOW_FEWER:-0}" != 1 ]; then
+    echo "$(wc -l <<< "$missing" | tr -d ' ') lives that are online now are missing from this build:" >&2
+    head -5 <<< "$missing" | sed 's/^/  /' >&2
+    echo "nothing was published. Bring back their runs dir, or set ALLOW_FEWER=1 to take them down." >&2
+    exit 1
+  fi
+fi
 
 # Build the site tree in a throwaway index: master's working tree and index are never touched.
 gitdir=$(cd "$(git rev-parse --git-dir)" && pwd)
